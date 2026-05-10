@@ -4,3 +4,4 @@ openai
 httpx
 pyyaml
 huggingface_hub
+rich
