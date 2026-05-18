@@ -1,0 +1,8 @@
+_logs
+*.yaml
+.env
+defaults.key
+__pycache__/
+.vscode/
+.agents/
+.codex/

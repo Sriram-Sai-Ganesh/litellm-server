@@ -1,0 +1,6 @@
+vllm
+litellm[proxy]
+openai
+httpx
+pyyaml
+huggingface_hub
