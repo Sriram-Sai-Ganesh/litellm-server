@@ -1,125 +1,111 @@
 # litellm-server
 
-Start a vLLM model server inside a Slurm job, put LiteLLM in front of it, and access the model through an OpenAI-compatible `/v1` API.
+Runs a vLLM inference server inside a Slurm job with a LiteLLM proxy in front, exposing an OpenAI-compatible `/v1` API.
 
-## What Is Here
+## Files
 
-- `start_server.py`: launches vLLM, waits for it to become healthy, writes a generated LiteLLM config, launches LiteLLM, and prints the SSH tunnel command.
-- `start_1gpu_server.bash`: Slurm launcher preset for a 1-GPU model.
-- `start_2gpu_server.bash`: Slurm launcher preset for a 2-GPU tensor-parallel model.
-- `start_4gpu_server.bash`: Slurm launcher preset for a 4-GPU tensor-parallel model.
-- `test_client.py`: small OpenAI client smoke test for the tunneled LiteLLM endpoint.
-- `requirements.txt`: Python dependencies.
+| File | Purpose |
+|---|---|
+| `launch.py` | Submit a job: reads a model YAML, creates a run directory, calls `sbatch` |
+| `slurm_job.bash` | Generic Slurm template — never edit for per-model config |
+| `models/` | One YAML preset per model |
+| `defaults.yaml` | Cluster-wide defaults; any key can be overridden in a model YAML |
+| `start_server.py` | Runs inside the job — starts vLLM, waits, starts LiteLLM, prints tunnel command |
+| `chat.py` | Interactive terminal chat client; auto-discovers the latest run |
+| `test_client.py` | One-shot smoke test via the OpenAI SDK |
 
-Generated YAML configs, logs, local secrets, and cache files are ignored by Git.
+Each run gets its own directory under `_logs/` (e.g. `_logs/2026-06-02_14-15-00_qwen-3-coder-next/`) containing the Slurm log, vLLM log, LiteLLM log, generated config, and connection info.
 
 ## Setup
-
-1. Clone the repo.
 
 ```bash
 git clone git@github.com:Sriram-Sai-Ganesh/litellm-server.git
 cd litellm-server
-```
-
-2. Create or activate a Python environment on the cluster.
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-3. Create a local `.env` file. Do not commit this file.
-
-```bash
+Create `.env` (do not commit):
+```
 LITELLM_MASTER_KEY=sk-local-change-me
-HF_TOKEN=your_huggingface_token_if_needed
+HF_TOKEN=your_huggingface_token_if_needed   # only needed for gated models
 ```
 
-`LITELLM_MASTER_KEY` is required. `HF_TOKEN` is optional unless the selected model requires Hugging Face authentication.
+Edit `defaults.yaml` to set your cluster paths (`venv`, `hf_home`, `partition`).
 
-4. Edit the Slurm launcher you plan to use.
-
-Update these fields as needed:
-
-- virtualenv path in `source .../bin/activate`
-- `#SBATCH --partition`
-- `#SBATCH --time`
-- `MODEL_ID`
-- `SERVED_ALIAS`
-- `TENSOR_PARALLEL_SIZE`
-- optional memory controls such as `MAX_MODEL_LEN`, `VLLM_MAX_NUM_SEQS`, and `VLLM_MAX_NUM_BATCHED_TOKENS`
-
-## Run On Slurm
-
-Pick the launcher that matches the GPU count:
+## Launching a Server
 
 ```bash
-sbatch start_1gpu_server.bash
-sbatch start_2gpu_server.bash
-sbatch start_4gpu_server.bash
+python launch.py models/qwen-3-coder-next.yaml
+python launch.py models/qwen-3-coder-next.yaml --dry-run   # preview only
 ```
 
-Watch the job log:
+Output:
+```
+Submitted batch job 1510919
+Run dir:  _logs/2026-06-02_14-15-00_qwen-3-coder-next
+Watch:    tail -f _logs/2026-06-02_14-15-00_qwen-3-coder-next/slurm_*.log
+```
+
+When the server is ready the log prints the SSH tunnel command and `OPENAI_BASE_URL`.
+
+## Adding a Model
+
+Create `models/my-model.yaml`:
+```yaml
+model_id: org/ModelName
+served_alias: my-model
+tensor_parallel_size: 2
+
+# Optional overrides (see defaults.yaml for all keys):
+# job_time: "4:00:00"
+# max_model_len:
+# gpu_memory_utilization: 0.90
+```
+
+Then `python launch.py models/my-model.yaml`.
+
+## Chat
+
+With the server running (tunnel open if connecting from your local machine):
 
 ```bash
-tail -f _logs/start_4gpu_server_<jobid>.log
+python chat.py                          # connect to latest run automatically
+python chat.py --system "Be concise."   # custom system prompt
+python chat.py --run-dir _logs/2026-06-02_14-15-00_qwen-3-coder-next   # specific run
 ```
 
-When startup succeeds, the log prints:
+`chat.py` reads connection details from the run's `run_info.yaml`. If it detects you're on a different host than the server node, it prints the tunnel command and expects the tunnel to be open.
 
-- compute node hostname
-- SSH tunnel command
-- local `OPENAI_BASE_URL`
-- served model alias
-- vLLM and LiteLLM log paths
+Commands inside the chat loop:
+- `/clear` — reset conversation history (keeps system prompt)
+- `/exit` — quit
+- `Ctrl-C` — interrupt current generation
+- `Ctrl-D` — quit
 
-## Connect From Your Local Machine
-
-Run the tunnel command printed by the job. It will look like this:
-
-```bash
-ssh -N -L 18003:127.0.0.1:8003 <compute-node>
-```
-
-Then configure your local client shell:
-
-```bash
-export OPENAI_BASE_URL=http://127.0.0.1:18003/v1
-export LITELLM_MASTER_KEY=sk-local-change-me
-export MODEL=qwen-3-coder-next
-```
-
-Use the exact port and model alias printed by the Slurm job if they differ from the examples above.
+Thinking-model output (`<think>...</think>`) is rendered in a collapsed dim panel; the response is rendered as Markdown.
 
 ## Smoke Test
 
-With the tunnel running:
-
 ```bash
-python3 test_client.py
+python test_client.py
 ```
 
-The script sends one chat completion request through LiteLLM to the vLLM backend.
+Sends one chat completion through LiteLLM to verify the stack is working.
 
-## Direct Script Usage
+## Direct Usage (no Slurm)
 
-Inside an interactive allocation, you can run the orchestrator without `sbatch`:
-
+Inside an interactive allocation:
 ```bash
 source .env
-python3 start_server.py \
-  --model Qwen/Qwen2.5-3B-Instruct \
-  --served-alias qwen-2.5-3b-ins \
-  --tensor-parallel-size 1
+python start_server.py --model Qwen/Qwen2.5-3B-Instruct --served-alias qwen-2.5-3b-ins --tensor-parallel-size 1
 ```
 
-Most options can also be set with environment variables, including `MODEL_ID`, `SERVED_ALIAS`, `VLLM_PORT`, `LITELLM_PORT`, `LOCAL_TUNNEL_PORT`, `GPU_MEMORY_UTILIZATION`, and `STARTUP_TIMEOUT_S`.
+All options are also settable via env vars: `MODEL_ID`, `SERVED_ALIAS`, `TENSOR_PARALLEL_SIZE`, `VLLM_PORT`, `LITELLM_PORT`, `LOCAL_TUNNEL_PORT`, `GPU_MEMORY_UTILIZATION`, `STARTUP_TIMEOUT_S`, `RUN_DIR`.
 
 ## Troubleshooting
 
-- If startup fails, inspect the recent vLLM and LiteLLM logs printed by `start_server.py`.
-- If the requested port is busy, the script automatically chooses a nearby free port and prints it.
-- If vLLM reports GPU memory errors, try a smaller model, lower `GPU_MEMORY_UTILIZATION`, set `MAX_MODEL_LEN`, reduce `VLLM_MAX_NUM_SEQS`, or request more GPUs.
-- If tool calling is needed, leave `VLLM_TOOL_CALL_PARSER=auto` or set it explicitly for the model.
+- **Startup fails** — inspect `_logs/<run>/vllm.log` and `litellm.log`.
+- **Port conflict** — the script auto-selects a nearby free port and prints it.
+- **GPU OOM** — lower `gpu_memory_utilization`, set `max_model_len`, reduce `max_num_seqs`, or use more GPUs.
+- **Tool calling** — set `tool_call_parser: auto` in the model YAML (default) or specify the parser explicitly.
