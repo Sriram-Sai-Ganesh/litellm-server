@@ -1,0 +1,16 @@
+# Cluster / env defaults.
+# can be overridden in a model YAML file.
+
+partition: a100
+job_time: "1:00:00"
+cpus_per_task: 4
+
+logs_dir: _logs
+venv: /scratch/jeisner1/ssaigan1/venvs/coop
+hf_home: /scratch/jeisner1/models/hf
+
+gpu_memory_utilization: 0.90
+vllm_port: 8000
+litellm_port: 8003
+local_tunnel_port: 18003
+startup_timeout_s: 1200
