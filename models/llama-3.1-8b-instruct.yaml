@@ -1,0 +1,13 @@
+model_id: meta-llama/Llama-3.1-8B-Instruct
+served_alias: llama-3.1-8b-ins
+tensor_parallel_size: 1
+
+# Optional:
+# job_time: "4:00:00"
+# gpu_memory_utilization: 0.90
+# max_model_len:
+# max_num_seqs:
+# max_num_batched_tokens:
+# vllm_dtype: auto
+# vllm_quantization:
+# tool_call_parser: auto

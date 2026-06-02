@@ -1,0 +1,14 @@
+model_id: Qwen/Qwen3-Coder-Next
+served_alias: qwen-3-coder-next
+tensor_parallel_size: 4
+# Note: OOM on 3 GPUs — requires 4.
+
+# Optional:
+# job_time: "4:00:00"
+# gpu_memory_utilization: 0.90
+# max_model_len:
+# max_num_seqs:
+# max_num_batched_tokens:
+# vllm_dtype: auto
+# vllm_quantization:
+# tool_call_parser: auto
