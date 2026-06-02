@@ -214,6 +214,23 @@ def terminate_process(proc: Optional[subprocess.Popen], name: str) -> None:
         proc.wait(timeout=20)
 
 
+def write_run_info(
+    path: Path,
+    hostname: str,
+    served_alias: str,
+    litellm_port: int,
+    local_tunnel_port: int,
+) -> None:
+    info = {
+        "hostname": hostname,
+        "served_alias": served_alias,
+        "litellm_port": litellm_port,
+        "local_tunnel_port": local_tunnel_port,
+    }
+    path.write_text(yaml.safe_dump(info, sort_keys=False))
+    log(f"Wrote run info to {path}")
+
+
 def write_litellm_config(
     path: Path,
     served_alias: str,
@@ -298,6 +315,12 @@ def parse_args() -> argparse.Namespace:
         default=int(getenv("STARTUP_TIMEOUT_S", "1200")),
     )
     p.add_argument(
+        "--run-dir",
+        default=getenv("RUN_DIR"),
+        help="Directory for all logs and generated config for this run. "
+             "Created automatically if not set (timestamped subdir under _logs/).",
+    )
+    p.add_argument(
         "--max-num-seqs",
         default=getenv("VLLM_MAX_NUM_SEQS"),
         help="Optional memory limiter. Example: 16.",
@@ -353,22 +376,23 @@ def main() -> None:
     log(f"HF_HOME: {os.environ.get('HF_HOME')}")
     log(f"CUDA_VISIBLE_DEVICES: {os.environ.get('CUDA_VISIBLE_DEVICES', '<unset>')}")
 
-    run_dir = Path.cwd()
-    logs_dir = run_dir / "_logs"
-    logs_dir.mkdir(exist_ok=True)
-
     requested_vllm_port = args.vllm_port
     requested_litellm_port = args.litellm_port
 
     args.vllm_port = find_free_port(args.vllm_host, args.vllm_port)
     args.litellm_port = find_free_port(args.litellm_host, args.litellm_port)
-    datetime_str = time.strftime("%m%d-%H%M")
 
-    vllm_log_path = logs_dir / f"vllm_server_{datetime_str}_p{args.vllm_port}.log"
-    litellm_log_path = (
-        logs_dir / f"litellm_proxy_{datetime_str}_p{args.litellm_port}.log"
-    )
-    litellm_config_path = run_dir / f"litellm_config_{datetime_str}.generated.yaml"
+    if args.run_dir:
+        run_dir = Path(args.run_dir)
+    else:
+        run_dir = (
+            Path.cwd() / "_logs" / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{args.served_alias}"
+        )
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    vllm_log_path = run_dir / "vllm.log"
+    litellm_log_path = run_dir / "litellm.log"
+    litellm_config_path = run_dir / "litellm_config.yaml"
 
     if args.vllm_port != requested_vllm_port:
         log(
@@ -503,6 +527,15 @@ def main() -> None:
             timeout_s=180,
             headers={"Authorization": f"Bearer {litellm_master_key}"},
         )
+
+        write_run_info(
+            path=run_dir / "run_info.yaml",
+            hostname=hostname,
+            served_alias=args.served_alias,
+            litellm_port=args.litellm_port,
+            local_tunnel_port=args.local_tunnel_port,
+        )
+
         print(
             textwrap.dedent(
                 f"""
@@ -513,10 +546,10 @@ def main() -> None:
                 Compute node:
                   {hostname}
 
-                From your local machine, tunnel with:
+                Start tunnel:
                   ssh -N -L {args.local_tunnel_port}:127.0.0.1:{args.litellm_port} {hostname}
 
-                Then use:
+                New terminal:
                 export OPENAI_BASE_URL=http://127.0.0.1:{args.local_tunnel_port}/v1
                 export OPENAI_API_KEY=$LITELLM_MASTER_KEY
                 export MODEL={args.served_alias}
