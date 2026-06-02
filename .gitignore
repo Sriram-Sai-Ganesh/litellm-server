@@ -1,5 +1,5 @@
 _logs
-*.yaml
+*.generated.yaml
 .env
 defaults.key
 __pycache__/
