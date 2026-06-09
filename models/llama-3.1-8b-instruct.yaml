@@ -1,6 +1,6 @@
 model_id: meta-llama/Llama-3.1-8B-Instruct
 served_alias: llama-3.1-8b-ins
-tensor_parallel_size: 1
+tensor_parallel_size: 2
 
 # Optional:
 # job_time: "4:00:00"
