@@ -154,7 +154,7 @@ def main() -> None:
 
     print(result.stdout.strip())
     print(f"Run dir:  {run_dir}")
-    print(f"Watch:    tail -f {run_dir}/slurm_*.log")
+    print(f'Watch:\nwatch -n1 "tail -n 25 {run_dir}/slurm_*.log"')
 
 
 if __name__ == "__main__":
