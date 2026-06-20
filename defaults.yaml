@@ -1,13 +1,15 @@
 # Cluster / env defaults.
 # can be overridden in a model YAML file.
 
-partition: a100
-job_time: "1:00:00"
-cpus_per_task: 4
+qos: regular
+account: m4789_g
+constraint: "gpu&hbm80g"
+job_time: "4:00:00"
+cpus_per_task: 16
 
 logs_dir: _logs
-venv: /scratch/jeisner1/ssaigan1/venvs/coop
-hf_home: /scratch/jeisner1/models/hf
+venv: "$SCRATCH/theseus/code/litellm-server/litellm"
+hf_home: "$SCRATCH/models/"
 
 gpu_memory_utilization: 0.90
 vllm_port: 8000
