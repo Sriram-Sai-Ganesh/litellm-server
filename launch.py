@@ -15,6 +15,8 @@ from pathlib import Path
 
 import yaml
 
+os.environ["TZ"] = "America/New_York"
+time.tzset()
 DEFAULTS_FILE = Path(__file__).parent / "defaults.yaml"
 
 
@@ -69,12 +71,14 @@ def main() -> None:
     served_alias = require(cfg, "served_alias", model_path)
     tensor_parallel_size = int(require(cfg, "tensor_parallel_size", model_path))
 
-    partition = str(cfg["partition"])
     job_time = str(cfg["job_time"])
     cpus_per_task = int(cfg["cpus_per_task"])
+    qos = str(cfg.get("qos", "interactive"))
+    account = str(cfg.get("account", "m4789_g"))
+    constraint = str(cfg.get("constraint", "gpu&hbm80g"))
     logs_dir = Path(str(cfg["logs_dir"]))
-    venv = str(cfg["venv"])
-    hf_home = str(cfg["hf_home"])
+    venv = os.path.expandvars(str(cfg["venv"]))
+    hf_home = os.path.expandvars(str(cfg["hf_home"]))
 
     # Create a timestamped run directory on the shared filesystem so both the
     # login node (launch.py) and the compute node (slurm_job.bash) see it.
@@ -114,18 +118,18 @@ def main() -> None:
     for key, val in optional.items():
         if val is not None:
             env[key] = str(val)
-
     sbatch_cmd = [
         "sbatch",
         f"--job-name=serve_{served_alias}",
         "--nodes=1",
-        "--ntasks=1",
-        f"--gres=gpu:{tensor_parallel_size}",
+        f"--qos={qos}",
+        f"--constraint={constraint}",
+        f"--account={account}",
+        "--ntasks-per-node=1",
         f"--cpus-per-task={cpus_per_task}",
+        f"--gpus-per-task={tensor_parallel_size}",
         f"--time={job_time}",
-        f"--partition={partition}",
         f"--output={run_dir}/slurm_%j.log",
-        "--export=ALL",
         "slurm_job.bash",
     ]
 
