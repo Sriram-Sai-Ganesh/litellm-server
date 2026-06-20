@@ -1,0 +1,14 @@
+model_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 
+served_alias: nemotron-3-120b-fp8
+tensor_parallel_size: 4
+
+# Optional:
+# job_time: "4:00:00"
+# gpu_memory_utilization: 0.90
+# max_model_len:
+# max_num_seqs:
+# max_num_batched_tokens:
+# vllm_dtype: auto
+# vllm_quantization:
+# tool_call_parser: auto
+
